@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import json
 import time
@@ -285,12 +286,13 @@ LLM_MODEL = os.environ.get("H3_LLM_MODEL", "")  # 空白 = 用伺服器第一個
 LLM_API_KEY = os.environ.get("H3_LLM_API_KEY", "")
 LLM_TIMEOUT = float(os.environ.get("H3_LLM_TIMEOUT", "180"))
 LLM_THINKING = os.environ.get("H3_LLM_THINKING", "1") == "1"  # Qwen3 等推理模型先推理再作答
+LLM_MAX_TOKENS = int(os.environ.get("H3_LLM_MAX_TOKENS", "16000"))  # 推理＋正文總額度
 
 # 擴寫一律照 MiniMax 官方指南（docs/VIDEO_PROMPT_WRITING_GUIDE_base_en.md 與 _ref_en.md，2026-11-06 查證）：
 # T2VA／首幀用三欄位，Ref2VA 用六段；時間點只能用 [Shot N] At MM:SS.mmm 表達（散文寫「第 4 秒」H3 會把事件擠到開頭）
 EXPAND_COMMON_RULES = """General rules:
 - Write the user's idea faithfully; add concrete visual detail, never change its intent. Keep actions physically plausible and paced to fit the requested duration.
-- Camera motion is natural prose (e.g. The camera pushes in with small amplitude at slow speed toward ...), not stacked labels. On-screen text goes in double quotes.
+- Camera motion is natural prose (e.g. The camera pushes in with small amplitude at slow speed toward ...), not stacked labels; give amplitude and speed once when the move starts, not in every sentence. On-screen text goes in double quotes.
 - Spoken lines go only inside <d>[Chinese] ...</d> (or <d>[English] ...</d>), right after who speaks, e.g. The woman (S1) says, <d>[Chinese] 你好。</d> Give each speaking character a stable speaker ID (S1), (S2); characters who never speak get no ID. The tag is exactly [Chinese], never [Traditional Chinese], but the line itself is Traditional Chinese as used in Taiwan; keep the user's wording. Voiceover: "says in an off-screen voiceover", then state that the on-screen lips remain closed. Never write dialogue in the sound sections.
 - If the user gives no spoken lines, write no <d> tags and no speaker IDs (do not add sentences like "no dialogue").
 
@@ -321,6 +323,25 @@ EXPAND_T2VA_SYSTEM_PROMPT = """You write prompts for MiniMax H3, a video model t
 
 # 首幀錨定句由程式加（官方原句），不讓 LLM 抄寫
 FIRST_FRAME_ANCHOR = "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced."
+# 官方首尾幀開頭句：Picture 2（尾幀）對齊最後一個分鏡、片長秒數；生成時依實際秒數重寫
+FIRST_LAST_ANCHOR = ("How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark "
+                     "of the target video; Picture 2 (from Shot {shot}) aligns with the {sec:.2f}-second mark of the target video.")
+FIRST_LAST_RULE = ("\n\nThere is also an end frame: <Picture 2> is the exact last frame of the video. Plan the action so it ends exactly on what "
+                   "<Picture 2> shows (same framing, poses and setting); keep the camera within one shot-size step between the two frames. "
+                   "Use the tags <Picture 1> and <Picture 2> only.")
+
+
+def _with_frame_anchor(prompt: str, seconds: float, last_frame: bool) -> str:
+    """Strip any alignment sentence and prepend the official one (first frame, or first + last frame)."""
+    lines = [l for l in prompt.strip().splitlines()
+             if l.strip() != FIRST_FRAME_ANCHOR and not l.strip().startswith("How the reference pictures align")]
+    body = "\n".join(lines).strip()
+    if last_frame:
+        shots = [int(n) for n in re.findall(r"\[Shot (\d+)\]", body)]
+        head = FIRST_LAST_ANCHOR.format(shot=max(shots or [1]), sec=seconds)
+    else:
+        head = FIRST_FRAME_ANCHOR
+    return head + "\n\n" + body
 
 EXPAND_FIRST_FRAME_SYSTEM_PROMPT = """You write prompts for MiniMax H3, a video model that generates video with synchronized audio. This is first-frame mode: <Picture 1> is the exact first frame of [Shot 1]. Start [Shot 1] from what <Picture 1> shows (the subject shown in <Picture 1> ..., preserving appearance, clothing, position and setting), then describe what happens next. Do not write any alignment sentence; it is added automatically. Use no tags other than <Picture 1>.
 
@@ -349,6 +370,9 @@ non_diegetic_music:
 
 - When frames of a reference video are attached, describe its setting, subjects, camera and action exactly as the frames show them; never relocate or reinvent what <Video N> contains.
 - When no frames of a reference video are attached, you cannot see it: do not invent its setting, subjects or action; describe it only as the user's idea does.
+- Reference pictures of people give appearance only (face, hair, body, clothing). Do not carry their original background, furniture or props (tables, food, machines) into the video unless the user asks; place the subjects directly in the one setting the idea calls for, with no split screens or merging scenes. subject_definitions describe the look, not the old background.
+- retention_analysis lists only what is kept from the reference (look, clothing, voice), never actions or fighting styles.
+- Use 2-3 shots for clips up to 12 seconds. Every shot lasts at least 3 seconds, the last shot included, and holds only as much action as fits its length.
 
 """ + EXPAND_COMMON_RULES
 
@@ -396,6 +420,7 @@ class ExpandPromptRequest(BaseModel):
     character_swap: bool = False
     t2va: bool = False
     mode: Optional[str] = None  # ref2va / fl2va / t2va
+    has_last_frame: bool = False  # FL2VA 有尾幀
     duration_seconds: float = 12
     image_paths: Optional[List[str]] = []
     video_path: Optional[str] = None
@@ -483,7 +508,11 @@ def _vision_parts(req: "ExpandPromptRequest") -> tuple:
     return parts, video_seconds
 
 
-def _llm_chat(messages: List[Dict[str, Any]]) -> str:
+class LLMTruncated(RuntimeError):
+    """LLM 輸出到 max_tokens 被截斷（多半是推理吃光額度），半截提示詞不能拿去生成。"""
+
+
+def _llm_chat(messages: List[Dict[str, Any]], thinking: Optional[bool] = None) -> str:
     import urllib.request
     import re
 
@@ -496,16 +525,20 @@ def _llm_chat(messages: List[Dict[str, Any]]) -> str:
         with urllib.request.urlopen(request, timeout=LLM_TIMEOUT) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
+    thinking = LLM_THINKING if thinking is None else thinking
     model = LLM_MODEL or call("/models")["data"][0]["id"]
     result = call("/chat/completions", {
         "model": model,
         "messages": messages,
         "temperature": 0.7,
-        # 推理內容另計 token，開 thinking 時要留足空間，否則正文會被截掉
-        "max_tokens": 8000 if LLM_THINKING else 1500,
-        "chat_template_kwargs": {"enable_thinking": LLM_THINKING},
+        # 推理與正文共用額度：8000 曾把 Ref2VA 正文截掉（聲音段全沒了），推理模式放寬到 16000
+        "max_tokens": LLM_MAX_TOKENS if thinking else 3000,
+        "chat_template_kwargs": {"enable_thinking": thinking},
     })
-    text = (result["choices"][0]["message"].get("content") or "").strip()
+    choice = result["choices"][0]
+    if choice.get("finish_reason") == "length":
+        raise LLMTruncated("LLM 輸出被截斷（max_tokens 不足）。")
+    text = (choice["message"].get("content") or "").strip()
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
     if not text:
         raise RuntimeError("LLM 沒有回傳內容。")
@@ -530,6 +563,8 @@ def expand_prompt(req: ExpandPromptRequest):
         system = EXPAND_T2VA_SYSTEM_PROMPT
     elif first_frame:
         system = EXPAND_FIRST_FRAME_SYSTEM_PROMPT
+        if req.has_last_frame:
+            system = system.replace(" Use no tags other than <Picture 1>.", "") + FIRST_LAST_RULE
     else:
         system = EXPAND_REF_SYSTEM_PROMPT
     if req.character_swap and req.audio_count > 0:
@@ -546,20 +581,39 @@ def expand_prompt(req: ExpandPromptRequest):
         user += "\n\nCurrent prompt to improve (keep what still fits the idea):\n" + req.current_prompt.strip()
     text_only = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     used_vision = bool(parts)
-    try:
-        if parts:
+    with_vision = [text_only[0], {"role": "user", "content": [{"type": "text", "text": user}, *parts]}]
+
+    def ask(thinking: Optional[bool] = None) -> str:
+        nonlocal used_vision
+        if used_vision:
             try:
-                prompt = _llm_chat([text_only[0], {"role": "user", "content": [{"type": "text", "text": user}, *parts]}])
+                return _llm_chat(with_vision, thinking)
+            except LLMTruncated:
+                raise
             except Exception:
                 # LLM 不支援看圖時退回純文字
                 used_vision = False
-                prompt = _llm_chat(text_only)
-        else:
-            prompt = _llm_chat(text_only)
+        return _llm_chat(text_only, thinking)
+
+    # 換人模式是單段落，其餘模式都必須有聲音段；缺了代表輸出不完整
+    required = [] if req.character_swap else ["overall_soundscape:", "non_diegetic_music:"]
+    if mode not in ("t2va",) and not first_frame and not req.character_swap:
+        required += ["subject_definitions:", "detailed_description:"]
+    try:
+        try:
+            prompt = ask()
+        except LLMTruncated:
+            prompt = ask(thinking=False)  # 推理吃光額度時，關掉推理重寫一次
+        missing = [k for k in required if k not in prompt]
+        if missing:
+            prompt = ask(thinking=False)
+            missing = [k for k in required if k not in prompt]
+            if missing:
+                raise RuntimeError(f"輸出缺少段落 {', '.join(missing)}，請再按一次擴寫。")
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"LLM 擴寫失敗（{LLM_BASE_URL}）：{exc}")
-    if first_frame and FIRST_FRAME_ANCHOR not in prompt:
-        prompt = FIRST_FRAME_ANCHOR + "\n\n" + prompt
+    if first_frame:
+        prompt = _with_frame_anchor(prompt, req.duration_seconds, req.has_last_frame)
     return {"ok": True, "prompt": prompt, "used_vision": used_vision}
 
 
@@ -613,6 +667,7 @@ class GenerateRequest(BaseModel):
     aspect: Optional[str] = "landscape"
     text_encoder: Optional[str] = "heretic"
     first_frame_fit: Optional[str] = "crop"
+    last_frame_image: Optional[str] = None  # FL2VA 尾幀
     prompt: str
     duration_seconds: int = 12
     gpu: str = "A100"
@@ -634,11 +689,12 @@ def _job_settings(job: dict) -> dict:
         "aspect": job.get("aspect"),
         "text_encoder": job.get("text_encoder", "official"),
         "first_frame_fit": job.get("first_frame_fit"),
-        "resolution": job.get("resolution", "draft"),
+        "resolution": "draft_fast" if job.get("fast_steps") else job.get("resolution", "draft"),
         "requested_seconds": job.get("duration_seconds"),
         "reference_images": names(job.get("reference_images")),
         "reference_audios": names(job.get("reference_audios")),
         "reference_videos": names(job.get("reference_videos")),
+        "last_frame_image": Path(job["last_frame_image"]).name if job.get("last_frame_image") else None,
     }
 
 
@@ -766,6 +822,18 @@ def start_generation(req: GenerateRequest):
         if req.character_swap and not resolved_videos:
             raise HTTPException(status_code=400, detail="換人模式需要上傳一支原片。")
 
+        # 尾幀（官方首尾幀）：只有 FL2VA；Spark bench.py 與 Colab notebook 都接到 last_frame
+        last_frame = None
+        prompt = req.prompt
+        if req.last_frame_image:
+            if mode_val != "first_frame" or req.character_swap:
+                raise HTTPException(status_code=400, detail="尾幀只能用在 FL2VA 首幀模式。")
+            lp = _upload_file(req.last_frame_image)
+            if not lp:
+                raise HTTPException(status_code=400, detail=f"找不到尾幀圖片：{req.last_frame_image}")
+            last_frame = str(lp)
+            prompt = _with_frame_anchor(prompt, req.duration_seconds, True)
+
         job_id = f"job_{int(time.time())}_{uuid.uuid4().hex[:4]}"
         output_name = req.output_name or f"h3_{job_id}"
         if not output_name.endswith(".mp4"):
@@ -786,7 +854,10 @@ def start_generation(req: GenerateRequest):
                     "first_frame_fit": req.first_frame_fit or "crop",
                     # Colab 一律 1376×768；草稿只在 Spark 上有效
                     "resolution": "full" if (req.backend or "spark") == "colab" or req.resolution == "full" else "draft",
-                    "prompt": req.prompt,
+                    # 「草稿 2 步」：只在 Spark 草稿有效（2026-11-13 實測推論約 80 秒，畫面偏軟）
+                    "fast_steps": 2 if (req.backend or "spark") == "spark" and req.resolution == "draft_fast" else None,
+                    "last_frame_image": last_frame,
+                    "prompt": prompt,
                     "duration_seconds": req.duration_seconds,
                     "seed": req.seed if req.seed is not None else int(time.time()) % 1000000,
                     "output_name": output_name,
@@ -924,6 +995,7 @@ def _long_swap_worker(req: LongSwapRequest, images: List[str], source: Path, seg
                 "aspect": "portrait" if req.aspect == "portrait" else "landscape",
                 "text_encoder": req.text_encoder or "heretic",
                 "resolution": "full" if transport.name == "colab" or req.resolution == "full" else "draft",
+                "fast_steps": 2 if transport.name == "spark" and req.resolution == "draft_fast" else None,
                 "prompt": prompt,
                 # 生成長度會向上對齊；要求整數秒向上取整，合併時再裁回原片段長度以保持時間軸同步
                 "duration_seconds": max(4, int(-(-length // 1))),

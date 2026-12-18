@@ -1,6 +1,6 @@
 #!/bin/bash
 # 在 Spark 上離線跑完一篇的 H3 與後處理，本機可以關機：配樂 music1 → 各段 H3（失敗重試 1 次，仍失敗就跳過）
-# → out/ 複製到 video/ → sfx.sh → lipsync_measure.py → align_dtw.py → mux.py（試聽版）。不做全片、字幕、分享版（等使用者試聽）。
+# （每段把 TTS 錨在起秒）→ out/ 複製到 video/ → sfx.sh → lipsync_measure.py → mux.py（試聽版）。不做全片、字幕、分享版（等使用者試聽）。
 # 用法（Spark 上）：setsid nohup bash pipeline.sh <篇目> > <篇目>/pipeline.log 2>&1 < /dev/null &
 # 進度：<篇目>/pipeline.status 每階段一行；跑完最後一行是 DONE（或 ABORT 原因）。
 set -u
@@ -35,7 +35,14 @@ restore_services() {
     echo "$(date '+%F %T') 還原 8002（llama.cpp）" >> "$ST"
   fi
 }
-trap 'set_busy_status false; restore_services' EXIT
+# 還有別的 H3／Demucs 在跑（例如開頭就因忙碌 ABORT、或中途 Studio 開跑）就不還原、不清旗標，留給它自己收尾；
+# 否則 8002（約 55 GB）會在別人推論中途被拉回來，塞爆統一記憶體（2026-11-13 卡機）
+on_exit() {
+  others=$(docker ps --format '{{.Names}}' | grep -E '^h3-|^demucs' | tr '\n' ' ')
+  if [ -n "$others" ]; then echo "$(date '+%F %T') 還有 $others在跑，不還原 8002／不清 busy 旗標" >> "$ST"; return; fi
+  set_busy_status false; restore_services
+}
+trap on_exit EXIT
 set_busy_status true
 
 # 等 Qwen-Image 手上的工作做完才交班，不強制中斷進行中的生圖任務。
@@ -93,7 +100,7 @@ sed "/^non_diegetic_music:/ { /no vocals/! s/\$/ $NOVOX/ }" prompts/music_offici
 music_ok=""
 for seed in $(seq 1 ${MUSIC_TRIES:-4}); do
   m=music$seed
-  [ -f out/$m.mp4 ] || bash "$ROOT/run_jobs.sh" "$NAME" "$m prompts/music_run.txt $seed 12 -"
+  [ -f out/$m.mp4 ] || RES=draft bash "$ROOT/run_jobs.sh" "$NAME" "$m prompts/music_run.txt $seed 12 -"
   [ -f out/$m.mp4 ] || { say "$m 生成失敗"; continue; }
   ffmpeg -y -loglevel error -i out/$m.mp4 -vn -ar 44100 music/$m.wav
   cp music/$m.wav music/${m}_h3.wav
@@ -123,6 +130,8 @@ for sid in $SIDS; do
   [ -f "out/$sid.mp4" ] && continue
   for try in 1 2; do
     ONLY=$sid bash "$ROOT/run_series.sh" "$NAME" >> series.log 2>&1
+    # 結束碼 3＝Spark 被別的 H3／Demucs 佔用（例如 Studio 中途開跑）：不要逐段重試燒過去，整條停下
+    [ $? -eq 3 ] && { say "ABORT $sid 開跑前發現已有 H3／Demucs 在跑，pipeline 停止"; exit 1; }
     [ -f "out/$sid.mp4" ] && break
     [ -d "run/$sid" ] && mv "run/$sid" "run/${sid}_fail$try"
     say "$sid 第 $try 次失敗"
@@ -137,7 +146,7 @@ say "out/ 已複製到 video/"
 bash "$ROOT/sfx.sh" "$NAME" >> post.log 2>&1 && say "sfx.sh 完成" || say "sfx.sh 失敗（看 post.log）"
 docker run --rm -u $(id -u):$(id -g) -v "$ROOT":/c -w /c --entrypoint python demucs-sfx lipsync_measure.py "$NAME" >> post.log 2>&1 \
   && say "lipsync_measure 完成" || say "lipsync_measure 失敗（看 post.log）"
-docker run --rm -u $(id -u):$(id -g) -v "$ROOT":/c -w /c --entrypoint python demucs-sfx align_dtw.py "$NAME" >> post.log 2>&1 \
-  && say "align_dtw 完成" || say "align_dtw 失敗（看 post.log）"
+# 2026-11-17 起各段生成時已把 TTS 錨在起秒（run_series.sh），嘴型照 TTS 生，不再跑 align_dtw.py（DTW 拉伸）。
+# lipsync.json 仍要量：speaker_check.py 用它找說話時段。重跑沒有錨點的舊段才需要手動跑 align_dtw.py
 python3 "$ROOT/mux.py" "$NAME" >> post.log 2>&1 && say "mux 完成（mixed/ 試聽版）" || say "mux 失敗（看 post.log）"
 say "DONE${failed:+（失敗段落：$failed）}"

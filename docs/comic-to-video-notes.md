@@ -253,7 +253,7 @@
 - 段落表在 `config.json` 的 `shots`：`[段, 秒數, 首幀來源]`，首幀來源 `-`＝t2va、圖檔路徑（如 `frames/S01.png`，選定的 seed 複製改名）＝用該圖、段名＝續接該段末幀
 - 從 Windows 傳到 Spark 的 `.sh` 要先轉成 LF 換行，否則 bash 會報 `$'
 '` 指令找不到；`comic-video/.gitattributes` 已固定 `.sh` 為 LF，啟動前仍先 `bash -n` 檢查語法
-- Spark 上的目錄比照 repo：`~/h3-bench/comic-video/`（共用腳本＋`bench.py`）、`~/h3-bench/comic-video/<篇目>/`。《密度》已搬到新位置（第一批 11 段是重整前用舊腳本跑的）；《蝴蝶》還在 `~/h3-bench/butterfly/`
+- Spark 上的目錄比照 repo：`~/h3-bench/comic-video/`（共用腳本；H3 推論腳本在 `~/h3-bench/bench.py`，來源 repo `spark/bench.py`）、`~/h3-bench/comic-video/<篇目>/`。《密度》已搬到新位置（第一批 11 段是重整前用舊腳本跑的）；《蝴蝶》還在 `~/h3-bench/butterfly/`
 - 重跑某段：把舊檔移到 `out/archive/<段>_v1.mp4`、`run/<段>_v1/`，更新 prompt／首幀／`config.json` 後 `bash run_series.sh <篇目> <段>`（其他已存在的段會跳過）
 - `run_series.sh`：整批依序跑，已有的段會跳過；失敗就停（exit 1）。環境變數 `ONLY=S05` 只跑那一段
 - **離線排隊（《電池》起）**：`pipeline.sh <篇目>` 在 Spark 上一次跑完 H3 與後處理，本機可以關機。素材（config、storyboard、prompts、`frames/SXX.png`、`audio/` 台詞與 `lines.json`）先 tar 經 ssh 傳上去，再 `setsid nohup bash pipeline.sh <篇目> > <篇目>/pipeline.log 2>&1 < /dev/null &`（一定要 `< /dev/null`，否則 ssh 掛住不回來）
@@ -303,6 +303,12 @@
   - H3 原聲（`sfx/SXX_vocals.wav`）的 ASR 幾乎就是台詞，可以拿來檢查 H3 有沒有照台詞唸
   - 《飛機》只有機長的段（S05 S06B S09 S12B S14B）加慢重跑並用 DTW；其他段 H3 沒重跑，`align.json` 只留這 5 段（快版 H3 用 DTW 會把 TTS 壓得更快）
   - 試過零樣本聲音轉換（Seed-VC，H3 原聲換成角色音色，嘴型天生對準），映像 `seed-vc` 已建在 Spark，因 DTW＋慢慢講已夠用，沒有實測
+  4. **TTS 當時間軸錨點（2026-11-17 實測，使用者選定最好）**：上面 1–3 都是「H3 照自己唸的聲音生嘴型，事後把 TTS 拉過去」，根本上對不準。FL2VA（首幀生影片）沒有參考音輸入（`ref_audios` 只接在 Ref2VA），但 `H3_GUIDES` 兩種模式都能用：每句 TTS 一個音訊錨點，`frame`＝起秒×24。journey07 S01 三版比較（同 seed，測試檔 `journey07/voice_test/run.sh`）：
+     - A 首幀＋三句 TTS 錨在 0／120／216 幀，prompt 不改：說話時段落在錨點位置，ASR 三句全對，**使用者試聽最好**
+     - B Ref2VA（參考圖生影片）＋角色參考音 `<Audio 1–3>`＋S01.png 當第 0 幀圖錨點：首幀有保住（和原圖差異與 FL2VA 相當），但節奏是 H3 自己排的
+     - C 現行成品（DTW 拉伸）：當對照
+     - 加測 S07（4 句快速換人）、S13（續接末幀、短句有空檔）、S15（續接、單句後留白 5 秒）、S18（1 秒才開口）：時段都落在錨點、ASR 全對；S15 留白處 H3 自己加了笑聲，使用者可接受
+     - **已改進正式流程**：`run_series.sh` 依 `comic.anchor_plan`（原速、前句沒講完就順延）產生錨點並寫 `run/<段>/anchors.json`；`mux.py`／`subs.py` 讀到就原速放回同一時間；`pipeline.sh` 不再跑 `align_dtw.py`（`lipsync_measure.py` 留著給 `speaker_check.py`）。config `"audio_anchor": false` 可關掉
   - Demucs 裝法的坑：pip 不加 `--no-deps` 會重抓幾 GB 的 torch；4.1 版要 `sphn`，ARM 沒有 wheel；4.0.1 要 torchaudio，容器沒有 → 自己寫腳本呼叫 `apply_model`，給 openunmix 一個空的 torchaudio 模組
 - 每句台詞先量響度、統一到 −20 LUFS（`LINE_LUFS`）再混音，避免某個角色偏小聲
 - 台詞放在分鏡起秒；前句沒講完就順延，講不完用 atempo 加速（一般上限 1.35，段尾最後一句上限 1.5）
@@ -392,6 +398,7 @@ non_diegetic_music: 1–3 句英文，樂器、速度、節奏、力度；不寫
 | 生首幀時 TTS 還開著，立繪一張 436 秒（關掉後 169 秒） | 記憶體被搶 | `qwen_frame.py` 開跑前自動關 TTS |
 | 「101」TTS 唸成一百零一 | 數字讀法 | config `pronounce` 加 `101→一零一`（字幕保留 101） |
 | 獨立段畫風不一致（部分偏 3D） | t2va 段落沒有共用參考 | 尚未解決：可改為每段都用 Qwen-Image 首幀 |
+| HyperFlow 14B（社群壓縮版）宣稱快 2.5 倍，在 Spark 上只快 17%（190–200 秒 vs 31B＋Flex 230–240 秒，12 秒草稿），盲選 31B 贏 4:2（2026-11-18，owl01v2 S01–S03） | 2.5 倍是 16G 顯卡跑 31B 原版塞不進顯存時比出來的；Spark 是 121G 統一記憶體，31B 本來就沒有這個瓶頸。另外 14B 改過模型結構，31B 用的 Flex／Turbo／換人 LoRA 都不能用 | 預設維持 31B＋Flex。`H3_DIFFUSION=hyperflow` 留著需要時用，只支援 FL2VA（首幀生影片），不能搭換人。詳見 [hyperflow-ab-plan.md](hyperflow-ab-plan.md) |
 
 ## 時間參考（本例）
 
