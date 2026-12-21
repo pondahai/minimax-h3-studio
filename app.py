@@ -477,6 +477,18 @@ def _speech_spans(video: Path) -> List[tuple]:
     return [(round(a, 1), round(b, 1)) for a, b in spans if b - a >= 0.3]
 
 
+def _cv2_imread(path: Optional[Path]):
+    """Read an image with OpenCV, supporting non-ASCII (e.g. Chinese) paths on Windows."""
+    if not path or cv2 is None:
+        return None
+    import numpy as np
+    try:
+        data = np.fromfile(str(path), dtype=np.uint8)
+        return cv2.imdecode(data, cv2.IMREAD_COLOR) if data.size else None
+    except Exception:
+        return None
+
+
 def _vision_parts(req: "ExpandPromptRequest") -> tuple:
     """Reference images and evenly spaced video frames as chat image parts, plus the video length."""
     parts: List[dict] = []
@@ -485,7 +497,7 @@ def _vision_parts(req: "ExpandPromptRequest") -> tuple:
         return parts, video_seconds
     for index, path in enumerate((req.image_paths or [])[:4], start=1):
         p = _upload_file(path)
-        image = cv2.imread(str(p)) if p else None
+        image = _cv2_imread(p)
         if image is not None:
             parts += [{"type": "text", "text": f"<Picture {index}>:"},
                       {"type": "image_url", "image_url": {"url": _jpeg_data_url(image)}}]
