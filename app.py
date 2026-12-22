@@ -681,6 +681,7 @@ class GenerateRequest(BaseModel):
     first_frame_fit: Optional[str] = "crop"
     last_frame_image: Optional[str] = None  # FL2VA 尾幀
     prompt: str
+    idea: Optional[str] = None  # 擴寫前的原始構想，只存進歷史紀錄，不送 H3
     duration_seconds: int = 12
     gpu: str = "A100"
     high_mem: bool = True
@@ -695,6 +696,7 @@ def _job_settings(job: dict) -> dict:
     """Inputs worth keeping next to an output: the prompt and what it was generated from."""
     names = lambda paths: [Path(p).name for p in paths or []]
     return {
+        "idea": job.get("idea"),
         "prompt": job.get("prompt"),
         "mode": job.get("mode"),
         "character_swap": job.get("character_swap", False),
@@ -870,6 +872,7 @@ def start_generation(req: GenerateRequest):
                     "fast_steps": 2 if (req.backend or "spark") == "spark" and req.resolution == "draft_fast" else None,
                     "last_frame_image": last_frame,
                     "prompt": prompt,
+                    "idea": req.idea or None,  # runner 不讀這欄，只給歷史紀錄
                     "duration_seconds": req.duration_seconds,
                     "seed": req.seed if req.seed is not None else int(time.time()) % 1000000,
                     "output_name": output_name,
@@ -904,6 +907,7 @@ class LongSwapRequest(BaseModel):
     aspect: Optional[str] = "landscape"
     text_encoder: Optional[str] = "heretic"
     prompt: str
+    idea: Optional[str] = None  # 擴寫前的原始構想，只存進歷史紀錄
     gpu: str = "A100"
     high_mem: bool = True
     timeout: int = 1500
@@ -1009,6 +1013,7 @@ def _long_swap_worker(req: LongSwapRequest, images: List[str], source: Path, seg
                 "resolution": "full" if transport.name == "colab" or req.resolution == "full" else "draft",
                 "fast_steps": 2 if transport.name == "spark" and req.resolution == "draft_fast" else None,
                 "prompt": prompt,
+                "idea": req.idea or None,
                 # 生成長度會向上對齊；要求整數秒向上取整，合併時再裁回原片段長度以保持時間軸同步
                 "duration_seconds": max(4, int(-(-length // 1))),
                 "seed": seed,
@@ -1050,7 +1055,7 @@ def _long_swap_worker(req: LongSwapRequest, images: List[str], source: Path, seg
                      "-c:v", "libx264", "-crf", "18", "-c:a", "aac", str(final)])
         meta = {"id": run_id, "title": req.title, "status": "completed", "output": str(final),
                 "segments": [str(p) for p in outputs], "seed": seed, "finished_at": runner.now_iso(),
-                "prompt": req.prompt, "character_swap": True, "aspect": req.aspect,
+                "idea": req.idea or None, "prompt": req.prompt, "character_swap": True, "aspect": req.aspect,
                 "text_encoder": req.text_encoder or "heretic",
                 "reference_images": [Path(p).name for p in images], "source_video": source.name}
         (OUTPUTS_DIR / f"{final.stem}.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
