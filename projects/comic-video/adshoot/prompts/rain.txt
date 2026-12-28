@@ -1,0 +1,5 @@
+integrated_multimodal_description: [Shot 1] Photorealistic live-action, one continuous static shot of a large meeting-room window on an overcast day. Steady rain falls outside and raindrops hit and run down the glass, with a blurred grey city behind. The room is empty. No people, no text.
+
+overall_soundscape: Clearly audible steady rain pattering on window glass, heard from inside a quiet meeting room with a faint soft air-conditioning hum, constant volume from beginning to end. No voices, no speech, no footsteps, no thunder.
+
+non_diegetic_music: N/A

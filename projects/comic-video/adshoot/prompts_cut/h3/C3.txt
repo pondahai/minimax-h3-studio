@@ -1,0 +1,13 @@
+subject_definitions:
+<Subject 2>: The production assistant in <Picture 1>, a Taiwanese woman in her twenties, long black hair with bangs, cream T-shirt, blue jeans, hugging a stack of blank-backed white paper.
+
+summary: A handheld documentary-style close-up in a Taipei advertising company's meeting room on a rainy day, starting exactly from <Picture 1>.
+
+retention_analysis: Strictly preserve from <Picture 1> the exact face, hair, clothing and props of <Subject 2>, the background, the framing and the soft overcast light. Skin stays natural and matte. In the lower left foreground, the top of a seated man's black-haired head is visible from behind, out of focus. He stays seated there, almost still and silent, for the whole video. Nobody else is visible. No text appears.
+
+detailed_description:
+[Shot 1] Photorealistic live-action, natural matte skin, slight handheld sway, framing stays the same throughout, no edits. In the lower left foreground, the top of a seated man's black-haired head is visible from behind, out of focus. He stays seated there, almost still and silent, for the whole video. Nobody else is visible. From 00:00.000 to 00:01.000: <Subject 2> is framed in a close-up with a handheld camera that shakes slightly. <Subject 2> looks down at a call sheet held in their arms with a closed mouth, then looks up. The others are off-screen. Nobody speaks. From 00:01.000 to 00:06.000: <Subject 2> is framed in a close-up with a handheld camera that shakes slightly. <Subject 2> speaks hesitantly, then presses their lips together with a blank expression. The others are off-screen. <Subject 2> (S2) says in a soft, hesitant voice, <d>[Chinese] 那……我要不要先印兩版？晴天一版、雨備一版？</d>
+
+overall_soundscape: Clearly audible steady rain on the window glass and quiet meeting-room tone throughout. Voices, all in natural Taiwanese-accented Mandarin, conversational: S2 is a Taiwanese woman in her twenties with a light, soft, uncertain voice. No other voices.
+
+non_diegetic_music: N/A

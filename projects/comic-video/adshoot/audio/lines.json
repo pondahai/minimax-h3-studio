@@ -1,0 +1,82 @@
+[
+ {
+  "file": "S01_01_製片.wav",
+  "sid": "S01",
+  "start": 1,
+  "end": 7,
+  "who": "製片",
+  "text": "降雨機率六成……後天到底拍不拍？明天下午通告一定要發欸。",
+  "audio_sec": 5.7,
+  "final": "L1.wav"
+ },
+ {
+  "file": "S01_07_製作助理.wav",
+  "sid": "S01",
+  "start": 7,
+  "end": 12,
+  "who": "製作助理",
+  "text": "那……我要不要先印兩版？晴天一版、雨備一版？",
+  "audio_sec": 4.36,
+  "final": "L2.wav"
+ },
+ {
+  "file": "S02_01_導演.wav",
+  "sid": "S02",
+  "start": 1,
+  "end": 5,
+  "who": "導演",
+  "text": "這場一定要有太陽，陰天就不是這支片了。",
+  "audio_sec": 2.96,
+  "final": "L3.wav"
+ },
+ {
+  "file": "S02_06_製片.wav",
+  "sid": "S02",
+  "start": 6,
+  "end": 11,
+  "who": "製片",
+  "text": "場地只借到後天，要順延還得再跟客戶喬。",
+  "audio_sec": 3.82,
+  "final": "L4.wav"
+ },
+ {
+  "file": "S03_02_攝影師.wav",
+  "sid": "S03",
+  "start": 2,
+  "end": 5,
+  "who": "攝影師",
+  "text": "光的部分我盡量撐，你們怎麼決定我都配合。",
+  "audio_sec": 2.92,
+  "final": "L5.wav"
+ },
+ {
+  "file": "S03_06_導演.wav",
+  "sid": "S03",
+  "start": 5,
+  "end": 8,
+  "who": "導演",
+  "text": "撐不出太陽啦。",
+  "audio_sec": 1.22,
+  "final": "L6.wav"
+ },
+ {
+  "file": "S04_01_製作助理.wav",
+  "sid": "S04",
+  "start": 1,
+  "end": 4,
+  "who": "製作助理",
+  "text": "所以……到底要印哪一版？",
+  "audio_sec": 2.24,
+  "final": "L7.wav"
+ },
+ {
+  "file": "S04_06_製片.wav",
+  "sid": "S04",
+  "start": 6,
+  "end": 8,
+  "who": "製片",
+  "text": "我先打給客戶。",
+  "audio_sec": 1.2,
+  "final": "L8.wav"
+ }
+]

@@ -1,0 +1,14 @@
+subject_definitions:
+<Subject 4>: The cinematographer in <Picture 1>, a Taiwanese man in his fifties, plain black baseball cap, black work vest over a grey T-shirt, wristwatch, holding a white coffee cup.
+<Subject 3>: The director in <Picture 1>, a Taiwanese man in his fifties, glasses, short greying hair, moustache and goatee, dark button-up shirt, wristwatch.
+
+summary: A handheld documentary-style close-up in a Taipei advertising company's meeting room on a rainy day, starting exactly from <Picture 1>.
+
+retention_analysis: Strictly preserve from <Picture 1> the exact face, hair, clothing and props of <Subject 4>, the background, the framing and the soft overcast light. Skin stays natural and matte. <Subject 3> stays seated at the left behind <Subject 4> for the whole video. Exactly these two people are visible. No text appears.
+
+detailed_description:
+[Shot 1] Photorealistic live-action, natural matte skin, slight handheld sway, framing stays the same throughout, no edits. <Subject 3> stays seated at the left behind <Subject 4> for the whole video. Exactly these two people are visible. From 00:00.000 to 00:02.000: <Subject 4> leans back in his chair, sips coffee, and places the cup down with a closed mouth. The camera holds a close-up with a slight handheld shake. Nobody speaks. From 00:02.000 to 00:05.000: <Subject 3> listens with a closed mouth. <Subject 4> shrugs his shoulders and speaks casually with his mouth moving. The camera maintains a close-up with a slight handheld shake. <Subject 4> (S4) says in a relaxed, easy-going voice, <d>[Chinese] 光的部分我盡量撐，你們怎麼決定我都配合。</d> From 00:05.000 to 00:07.000: <Subject 3>, seated behind on the left, looks up, waves one hand toward the window and speaks with his mouth moving. <Subject 4> turns his head toward <Subject 3> with a closed mouth and a wry smile. <Subject 3> (S3) says in a firm, stubborn voice, <d>[Chinese] 撐不出太陽啦。</d> Only <Subject 3> is speaking; <Subject 4> keeps the mouth closed.
+
+overall_soundscape: Clearly audible steady rain on the window glass and quiet meeting-room tone throughout. Voices, all in natural Taiwanese-accented Mandarin, conversational: S3 is a Taiwanese man in his fifties with a mid-low, slow, decisive voice; S4 is a Taiwanese man in his fifties with a slightly smoky, lazy, relaxed voice. No other voices.
+
+non_diegetic_music: N/A

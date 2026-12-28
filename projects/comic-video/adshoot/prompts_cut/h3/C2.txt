@@ -1,0 +1,13 @@
+subject_definitions:
+<Subject 1>: The producer in <Picture 1>, a Taiwanese man in his thirties, short black hair, light grey button-up shirt with rolled-up sleeves, holding a black smartphone.
+
+summary: A handheld documentary-style close-up in a Taipei advertising company's meeting room on a rainy day, starting exactly from <Picture 1>.
+
+retention_analysis: Strictly preserve from <Picture 1> the exact face, hair, clothing and props of <Subject 1>, the background, the framing and the soft overcast light. Skin stays natural and matte. Behind <Subject 1> stands a woman whose head is out of frame: only her cream T-shirt, the white paper stack in her hands and her blue jeans are visible, out of focus. She stays there, almost still, for the whole video. Nobody else is visible. No text appears.
+
+detailed_description:
+[Shot 1] Photorealistic live-action, natural matte skin, slight handheld sway, framing stays the same throughout, no edits. Behind <Subject 1> stands a woman whose head is out of frame: only her cream T-shirt, the white paper stack in her hands and her blue jeans are visible, out of focus. She stays there, almost still, for the whole video. Nobody else is visible. From 00:00.000 to 00:01.000: <Subject 1> is framed in a close-up with slight handheld shake. <Subject 1> frowns while staring at a phone, his mouth closed, and his thumb scrolls across the screen. Nobody speaks. From 00:01.000 to 00:07.000: <Subject 1> is framed in a close-up with slight handheld shake. <Subject 1> looks at his phone and speaks, then raises his head to look at the others off-screen. <Subject 1> (S1) says in a tired, worried voice, <d>[Chinese] 降雨機率六成……後天到底拍不拍？明天下午通告一定要發欸。</d> From 00:07.000 to 00:08.000: <Subject 1> is framed in a close-up with slight handheld shake. <Subject 1> has a closed mouth and looks at the others off-screen while waiting for a response. Nobody speaks.
+
+overall_soundscape: Clearly audible steady rain on the window glass and quiet meeting-room tone throughout. Voices, all in natural Taiwanese-accented Mandarin, conversational: S1 is a Taiwanese man in his thirties with a clean, slightly husky mid-range voice, weary and holding back emotion. No other voices.
+
+non_diegetic_music: N/A
